@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Glass Control</string>
+    <string name="a11y_description">Muestra un centro de control al deslizar desde la esquina superior derecha. No lee el contenido de la pantalla ni tiene acceso a internet.</string>
+</resources>
