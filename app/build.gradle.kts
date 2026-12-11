@@ -12,11 +12,24 @@ android {
         applicationId = "com.glasscontrol"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+    }
+    // Firma fija: así cada APK nuevo se instala encima del anterior.
+    signingConfigs {
+        create("shared") {
+            storeFile = file("glasscontrol.jks")
+            storePassword = "glasscontrol"
+            keyAlias = "glasscontrol"
+            keyPassword = "glasscontrol"
+        }
     }
     buildTypes {
-        release { isMinifyEnabled = false }
+        debug { signingConfig = signingConfigs.getByName("shared") }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("shared")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -19,6 +19,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -39,6 +40,7 @@ class SystemControls(
     var musicActive by mutableStateOf(false)
     var brightness by mutableFloatStateOf(0.5f)
     var volume by mutableFloatStateOf(0.5f)
+    var ringerMode by mutableIntStateOf(AudioManager.RINGER_MODE_NORMAL)
 
     private val cameraManager = ctx.getSystemService(CameraManager::class.java)
     private val audio = ctx.getSystemService(AudioManager::class.java)
@@ -79,6 +81,7 @@ class SystemControls(
         brightness = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
         volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()
+        ringerMode = audio.ringerMode
     }
 
     fun canWriteSettings() = Settings.System.canWrite(ctx)
@@ -134,7 +137,7 @@ class SystemControls(
     }
 
     // ---- Deslizadores ----
-    fun setBrightness(value: Float) {
+    fun changeBrightness(value: Float) {
         brightness = value
         if (!canWriteSettings()) return
         val cr = ctx.contentResolver
@@ -146,10 +149,21 @@ class SystemControls(
         if (!canWriteSettings()) askWriteSettings()
     }
 
-    fun setVolume(value: Float) {
+    fun changeVolume(value: Float) {
         volume = value
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (value * max).toInt(), 0) }
+    }
+
+    // ---- Modo de sonido: silencio / vibrar / sonar ----
+    fun applyRinger(mode: Int) {
+        try {
+            audio.ringerMode = mode
+            ringerMode = audio.ringerMode
+        } catch (e: SecurityException) {
+            // Android pide el permiso de "No molestar" para poner el teléfono en silencio.
+            launch(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+        }
     }
 
     // ---- Música (funciona con cualquier reproductor) ----

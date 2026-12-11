@@ -10,19 +10,25 @@ Centro de control estilo iOS para Android, con aspecto de vidrio translúcido ("
 - No usa librerías de analíticas, de anuncios ni de Google Play Services.
 
 ## Funciones
-- Se abre deslizando hacia abajo desde la esquina superior derecha.
-- Fondo desenfocado de verdad en Android 12+ (si el teléfono lo soporta).
-- Wi-Fi, Bluetooth, modo avión y datos móviles (en Android 10+ abren el panel rápido del sistema, porque Android ya no deja cambiarlos directamente).
-- Linterna, bloqueo de rotación, No molestar y captura de pantalla.
-- Deslizadores verticales de brillo y volumen.
-- Controles de música: anterior, reproducir/pausar y siguiente, con cualquier reproductor.
-- Atajos a la alarma, la calculadora y la cámara.
+- Se abre deslizando hacia abajo desde la esquina superior **izquierda o derecha** (configurable).
+- Fondo desenfocado de verdad en Android 12+ y paneles de "liquid glass" con reflejo y bordes brillantes.
+- Barras horizontales de **volumen** y **brillo**.
+- Botones de **Silencio / Vibrar / Sonar**.
+- Wi-Fi, Bluetooth, modo avión y datos móviles.
+- Controles de música (anterior, reproducir/pausar, siguiente) para cualquier reproductor.
+- Botones configurables: linterna, rotación, No molestar, captura, **mini calculadora de vidrio**, alarmas, temporizador, cámara, bloquear pantalla, menú de apagado, apps recientes, notificaciones, ubicación, NFC, batería, ajustes y más.
+
+## Personalización
+Desde la app: lado y ancho de la zona del gesto, color de acento, vidrio claro/oscuro/de color, opacidad, brillo de bordes, redondez, desenfoque, oscurecido del fondo, y qué botones aparecen y en qué orden.
 
 ## Compilar
 Cada `push` a GitHub compila el APK con GitHub Actions (`.github/workflows/build.yml`).
 El APK queda en la pestaña **Actions**, dentro de la última ejecución, en *Artifacts*.
 
 En un PC: `gradle assembleDebug` (requiere JDK 17 y el SDK de Android).
+
+## Firma
+El APK se firma con `app/glasscontrol.jks` (incluida a propósito) para que cada versión se pueda instalar encima de la anterior. Si publicas tu propia versión, usa tu propia firma.
 
 ## Licencia
 **GPL-3.0-or-later.** Ver `LICENSE`.

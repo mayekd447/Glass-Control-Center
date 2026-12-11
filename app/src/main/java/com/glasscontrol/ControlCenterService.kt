@@ -6,12 +6,11 @@ import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.provider.AlarmClock
-import android.provider.MediaStore
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -20,6 +19,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -52,6 +53,7 @@ class ControlCenterService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        Prefs.init(this)
         wm = getSystemService(WindowManager::class.java)
         controls = SystemControls(this) { intent -> launch(intent) }
         controls.start()
@@ -73,7 +75,7 @@ class ControlCenterService : AccessibilityService() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    /** Franja invisible en la esquina superior derecha: deslizar hacia abajo abre el panel. */
+    /** Franja invisible en una esquina de arriba: deslizar hacia abajo abre el panel. */
     @SuppressLint("ClickableViewAccessibility")
     private fun addTrigger() {
         val view = View(this)
@@ -85,23 +87,41 @@ class ControlCenterService : AccessibilityService() {
             }
             true
         }
-        val params = WindowManager.LayoutParams(
-            resources.displayMetrics.widthPixels / 3,
-            dp(24),
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
-        wm.addView(view, params)
+        wm.addView(view, triggerParams())
         trigger = view
+    }
+
+    private fun triggerParams() = WindowManager.LayoutParams(
+        (resources.displayMetrics.widthPixels * Prefs.triggerWidth).toInt().coerceAtLeast(dp(40)),
+        dp(24),
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        gravity = Gravity.TOP or (if (Prefs.triggerRight) Gravity.END else Gravity.START)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+    }
+
+    /** Se llama cuando cambias el lado o el ancho en la app, o al girar el teléfono. */
+    fun refreshTrigger() {
+        val t = trigger ?: return
+        runCatching { wm.updateViewLayout(t, triggerParams()) }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshTrigger()
+    }
+
+    private fun statusBarTop(): Dp {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        val px = if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
+        return (px / resources.displayMetrics.density).dp
     }
 
     fun show() {
@@ -112,7 +132,8 @@ class ControlCenterService : AccessibilityService() {
         }
         controls.refresh()
 
-        val blur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && wm.isCrossWindowBlurEnabled
+        val blur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            wm.isCrossWindowBlurEnabled && Prefs.blurRadius > 0
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -129,7 +150,7 @@ class ControlCenterService : AccessibilityService() {
             if (blur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 // Desenfoque real de lo que hay detrás (Android 12+)
                 flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                blurBehindRadius = dp(28)
+                blurBehindRadius = dp(Prefs.blurRadius)
             }
         }
 
@@ -142,9 +163,10 @@ class ControlCenterService : AccessibilityService() {
                     visibleState = visible,
                     controls = controls,
                     blurBehind = blur,
+                    statusTop = statusBarTop(),
+                    launch = { launch(it) },
+                    global = { performGlobal(it) },
                     onDismiss = { hide() },
-                    onScreenshot = { screenshot() },
-                    onShortcut = { launch(it) },
                 )
             }
         }
@@ -167,11 +189,10 @@ class ControlCenterService : AccessibilityService() {
         owner = null
     }
 
-    private fun screenshot() {
+    /** Cierra el panel y luego hace una acción del sistema (captura, bloquear, etc.). */
+    private fun performGlobal(action: Int) {
         hide()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            handler.postDelayed({ performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT) }, 450)
-        }
+        handler.postDelayed({ performGlobalAction(action) }, 450)
     }
 
     private fun launch(intent: Intent) {
@@ -184,15 +205,6 @@ class ControlCenterService : AccessibilityService() {
             Toast.makeText(this, "Android no permitió abrirlo", Toast.LENGTH_SHORT).show()
         }
     }
-}
-
-/** Atajos de apps */
-object Shortcuts {
-    fun calculator(): Intent =
-        Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALCULATOR)
-    fun alarms() = Intent(AlarmClock.ACTION_SHOW_ALARMS)
-    fun camera() = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
-    fun settings() = Intent(android.provider.Settings.ACTION_SETTINGS)
 }
 
 /** Compose necesita un "ciclo de vida" aunque la vista viva en un servicio. */
