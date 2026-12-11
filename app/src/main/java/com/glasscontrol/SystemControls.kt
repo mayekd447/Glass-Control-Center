@@ -134,7 +134,7 @@ class SystemControls(
     }
 
     // ---- Deslizadores ----
-    fun setBrightness(value: Float) {
+    fun changeBrightness(value: Float) {
         brightness = value
         if (!canWriteSettings()) return
         val cr = ctx.contentResolver
@@ -146,7 +146,7 @@ class SystemControls(
         if (!canWriteSettings()) askWriteSettings()
     }
 
-    fun setVolume(value: Float) {
+    fun changeVolume(value: Float) {
         volume = value
         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (value * max).toInt(), 0) }

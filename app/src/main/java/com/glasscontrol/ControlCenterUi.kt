@@ -191,10 +191,10 @@ private fun ControlGrid(
                     WideToggle("No molestar", Icons.Rounded.Bedtime, c.dnd, Purple, big, u) { c.toggleDnd() }
                 }
                 GlassSlider(c.brightness, Icons.Rounded.LightMode, Modifier.width(u).height(big)) {
-                    if (c.canWriteSettings()) c.setBrightness(it) else c.onBrightnessDenied()
+                    if (c.canWriteSettings()) c.changeBrightness(it) else c.onBrightnessDenied()
                 }
                 GlassSlider(c.volume, Icons.AutoMirrored.Rounded.VolumeUp, Modifier.width(u).height(big)) {
-                    c.setVolume(it)
+                    c.changeVolume(it)
                 }
             }
 
