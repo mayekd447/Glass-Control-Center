@@ -93,7 +93,7 @@ class ControlCenterService : AccessibilityService() {
 
     private fun triggerParams() = WindowManager.LayoutParams(
         (resources.displayMetrics.widthPixels * Prefs.triggerWidth).toInt().coerceAtLeast(dp(40)),
-        dp(24),
+        if (Prefs.triggerBelow) dp(40) else dp(24),
         WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
@@ -101,6 +101,8 @@ class ControlCenterService : AccessibilityService() {
         PixelFormat.TRANSLUCENT
     ).apply {
         gravity = Gravity.TOP or (if (Prefs.triggerRight) Gravity.END else Gravity.START)
+        // "Debajo de la barra de estado": el sistema no ve el gesto y no abre su propio panel.
+        y = if (Prefs.triggerBelow) statusBarPx() else 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -118,10 +120,24 @@ class ControlCenterService : AccessibilityService() {
         refreshTrigger()
     }
 
-    private fun statusBarTop(): Dp {
+    private fun statusBarPx(): Int {
         val id = resources.getIdentifier("status_bar_height", "dimen", "android")
-        val px = if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
-        return (px / resources.displayMetrics.density).dp
+        return if (id > 0) resources.getDimensionPixelSize(id) else dp(24)
+    }
+
+    private fun statusBarTop(): Dp = (statusBarPx() / resources.displayMetrics.density).dp
+
+    /**
+     * En Android 12+ el sistema también detecta el deslizamiento desde la barra de estado
+     * y abre su propio panel debajo del nuestro. Lo cerramos varias veces mientras se abre.
+     */
+    private fun closeSystemShade() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        listOf(0L, 150L, 350L, 700L, 1100L).forEach { delay ->
+            handler.postDelayed({
+                if (panel != null) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            }, delay)
+        }
     }
 
     fun show() {
@@ -174,6 +190,7 @@ class ControlCenterService : AccessibilityService() {
         panel = view
         owner = o
         visible.targetState = true
+        closeSystemShade()
     }
 
     fun hide() {

@@ -34,3 +34,12 @@ El APK se firma con `app/glasscontrol.jks` (incluida a propósito) para que cada
 **GPL-3.0-or-later.** Ver `LICENSE`.
 
 Puedes usar, estudiar, modificar y compartir esta app libremente. Si distribuyes una versión modificada, también debe publicarse con su código fuente y bajo GPL-3.0.
+
+## Novedades 1.3
+
+- Teléfono vertical: barras verticales de brillo y volumen, como en iPhone.
+- Teléfono acostado: barras horizontales y botones Silencio / Vibrar / Sonar bajo el volumen.
+- La calculadora se arrastra a cualquier parte del centro de control.
+- Al deslizar el dedo entre botones aparece una gota de vidrio líquido. En Android 13+ usa
+  refracción real con un shader AGSL (lupa, borde que dobla la imagen, aberración cromática).
+- Al abrir el centro de control se cierra el panel de ajustes rápidos del sistema.

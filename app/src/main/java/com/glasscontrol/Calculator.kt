@@ -4,13 +4,16 @@ package com.glasscontrol
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,14 +26,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.math.BigDecimal
 import java.math.MathContext
+import kotlin.math.roundToInt
 
 /** Lógica de una calculadora básica, como la de iPhone. */
 class CalcState {
@@ -126,22 +133,58 @@ private val ROWS = listOf(
     listOf("0", ".", "="),
 )
 
-/** Mini calculadora de vidrio que se abre encima del centro de control. */
+/** La calculadora recuerda su resultado y su posición mientras el servicio esté activo. */
+object CalcMemory {
+    val state = CalcState()
+    var offset by mutableStateOf(Offset.Zero)
+}
+
+/** Mini calculadora de vidrio. Se puede arrastrar a cualquier parte del centro de control. */
 @Composable
-fun CalculatorOverlay(calc: CalcState, onClose: () -> Unit) {
+fun CalculatorOverlay(onClose: () -> Unit) {
     val close by rememberUpdatedState(onClose)
-    Box(
+    val calc = CalcMemory.state
+    val density = LocalDensity.current
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.3f))
             .pointerInput(Unit) { detectTapGestures { close() } },
         contentAlignment = Alignment.Center
     ) {
+        // Límites para que no se salga de la pantalla
+        val panelW = KEY * 4 + GAP * 3 + 36.dp
+        val panelH = KEY * 5 + GAP * 5 + 100.dp
+        val maxX = with(density) { ((maxWidth - panelW) / 2).toPx().coerceAtLeast(0f) }
+        val maxY = with(density) { ((maxHeight - panelH) / 2).toPx().coerceAtLeast(0f) }
+        val o = CalcMemory.offset
+
         GlassPanel(
-            Modifier.pointerInput(Unit) { detectTapGestures { } },
-            RoundedCornerShape(38.dp)
+            Modifier
+                .offset { IntOffset(o.x.roundToInt(), o.y.roundToInt()) }
+                .pointerInput(Unit) { detectTapGestures { } }
+                .pointerInput(maxX, maxY) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        val n = CalcMemory.offset + drag
+                        CalcMemory.offset = Offset(n.x.coerceIn(-maxX, maxX), n.y.coerceIn(-maxY, maxY))
+                    }
+                },
+            RoundedCornerShape(38.dp * Prefs.roundness)
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(GAP)) {
+            Column(
+                Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(GAP),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Manija para arrastrar
+                Box(
+                    Modifier
+                        .width(44.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .background(Color.White.copy(alpha = 0.5f))
+                )
                 Text(
                     calc.display,
                     color = Color.White,

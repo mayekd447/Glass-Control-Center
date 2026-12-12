@@ -128,6 +128,15 @@ class MainActivity : ComponentActivity() {
                     Prefs.update { triggerRight = i == 1 }
                     refreshTrigger()
                 }
+                Label("Altura del gesto")
+                Segmented(listOf("En la barra de estado", "Debajo de la barra"), if (Prefs.triggerBelow) 1 else 0) { i ->
+                    Prefs.update { triggerBelow = i == 1 }
+                    refreshTrigger()
+                }
+                Text(
+                    "Si al abrirlo también se abre el panel de tu teléfono, elige \"Debajo de la barra\".",
+                    color = Gray, fontSize = 13.sp
+                )
                 SliderRow(
                     "Ancho de la zona: ${(Prefs.triggerWidth * 100).roundToInt()}% de la pantalla",
                     Prefs.triggerWidth, 0.15f..0.6f

@@ -32,6 +32,7 @@ object Prefs {
 
     var triggerRight by mutableStateOf(true)
     var triggerWidth by mutableFloatStateOf(0.33f)
+    var triggerBelow by mutableStateOf(false)
     var accent by mutableIntStateOf(0)
     var glassStyle by mutableIntStateOf(GLASS_LIGHT)
     var glassAlpha by mutableFloatStateOf(0.18f)
@@ -55,6 +56,7 @@ object Prefs {
         sp = p
         triggerRight = p.getBoolean("triggerRight", true)
         triggerWidth = p.getFloat("triggerWidth", 0.33f)
+        triggerBelow = p.getBoolean("triggerBelow", false)
         accent = p.getInt("accent", 0)
         glassStyle = p.getInt("glassStyle", GLASS_LIGHT)
         glassAlpha = p.getFloat("glassAlpha", 0.18f)
@@ -86,6 +88,7 @@ object Prefs {
         p.edit()
             .putBoolean("triggerRight", triggerRight)
             .putFloat("triggerWidth", triggerWidth)
+            .putBoolean("triggerBelow", triggerBelow)
             .putInt("accent", accent)
             .putInt("glassStyle", glassStyle)
             .putFloat("glassAlpha", glassAlpha)

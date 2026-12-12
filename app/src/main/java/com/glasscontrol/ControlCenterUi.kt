@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +53,7 @@ import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,58 +92,68 @@ fun ControlCenter(
 ) {
     val dismiss by rememberUpdatedState(onDismiss)
     var showCalc by remember { mutableStateOf(false) }
-    val calc = remember { CalcState() }
+    val lens = remember { LensState() }
+    lens.enabled = !showCalc
+    val motion = rememberLensMotion(lens)
     val host = TileHost(controls, launch, global) { showCalc = true }
     val origin = TransformOrigin(if (Prefs.triggerRight) 1f else 0f, 0f)
     val dim = if (blurBehind) Prefs.dimAlpha else maxOf(Prefs.dimAlpha, 0.55f)
 
-    AnimatedVisibility(
-        visibleState = visibleState,
-        enter = fadeIn(tween(180)),
-        exit = fadeOut(tween(200)),
-    ) {
-        // Fondo: oscurece lo de atrás. Tocar o deslizar hacia arriba cierra.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = dim))
-                .pointerInput(Unit) { detectTapGestures { if (showCalc) showCalc = false else dismiss() } }
-                .pointerInput(Unit) {
-                    var total = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { total = 0f },
-                        onDragEnd = { if (total < -60f) dismiss() },
-                    ) { _, amount -> total += amount }
-                }
+    CompositionLocalProvider(LocalLens provides lens) {
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(200)),
         ) {
-            Box(
+            // Fondo: oscurece lo de atrás. Tocar o deslizar hacia arriba cierra.
+            BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
-                    .padding(top = statusTop + 28.dp, bottom = 16.dp),
-                contentAlignment = Alignment.TopCenter
+                    .background(Color.Black.copy(alpha = dim))
+                    .lensTracker(lens)
+                    .pointerInput(Unit) { detectTapGestures { if (showCalc) showCalc = false else dismiss() } }
+                    .pointerInput(Unit) {
+                        var total = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { total = 0f },
+                            onDragEnd = { if (total < -60f) dismiss() },
+                        ) { _, amount -> total += amount }
+                    }
             ) {
+                // Acostado = teléfono en horizontal
+                val landscape = maxWidth > maxHeight
                 Box(
-                    Modifier.animateEnterExit(
-                        enter = scaleIn(spring(dampingRatio = 0.75f, stiffness = 400f), 0.85f, origin),
-                        exit = scaleOut(tween(200), 0.9f, origin),
-                    )
+                    Modifier
+                        .fillMaxSize()
+                        .lensRefraction(motion)
+                        .padding(top = statusTop + if (landscape) 8.dp else 28.dp, bottom = 12.dp),
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    ControlGrid(controls, host)
+                    Box(
+                        Modifier.animateEnterExit(
+                            enter = scaleIn(spring(dampingRatio = 0.75f, stiffness = 400f), 0.85f, origin),
+                            exit = scaleOut(tween(200), 0.9f, origin),
+                        )
+                    ) {
+                        if (landscape) LandscapeGrid(controls, host) else PortraitGrid(controls, host)
+                    }
                 }
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = showCalc,
-                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.9f),
-                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.9f),
-            ) {
-                CalculatorOverlay(calc) { showCalc = false }
+                LiquidLens(motion)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showCalc,
+                    enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.9f),
+                    exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.9f),
+                ) {
+                    CalculatorOverlay { showCalc = false }
+                }
             }
         }
     }
 }
 
+/** Diseño con el teléfono vertical: como el de iPhone, con barras verticales. */
 @Composable
-private fun ControlGrid(c: SystemControls, host: TileHost) {
+private fun PortraitGrid(c: SystemControls, host: TileHost) {
     BoxWithConstraints(
         Modifier
             .widthIn(max = 420.dp)
@@ -159,46 +171,187 @@ private fun ControlGrid(c: SystemControls, host: TileHost) {
                 .pointerInput(Unit) { detectTapGestures { } }, // tocar dentro no cierra
             verticalArrangement = Arrangement.spacedBy(gap)
         ) {
-            // Fila 1: conectividad + música
             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                GlassPanel(Modifier.size(big), RoundedCornerShape(u * 0.42f * r)) {
-                    Column(
-                        Modifier.fillMaxSize().padding(u * 0.14f),
-                        verticalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            RoundTile(TileType.AIRPLANE, c, host, u * 0.62f)
-                            RoundTile(TileType.DATA, c, host, u * 0.62f)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            RoundTile(TileType.WIFI, c, host, u * 0.62f)
-                            RoundTile(TileType.BLUETOOTH, c, host, u * 0.62f)
-                        }
-                    }
-                }
+                ConnectivityBlock(c, host, big, u)
                 MusicBlock(c, big, u)
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                    RingerCompact(c, big, u)
+                    DndWide(c, host, big, u)
+                }
+                GlassVSlider(c.brightness, Icons.Rounded.LightMode, u, big) {
+                    if (c.canWriteSettings()) c.changeBrightness(it) else c.onBrightnessDenied()
+                }
+                GlassVSlider(c.volume, Icons.AutoMirrored.Rounded.VolumeUp, u, big) {
+                    c.changeVolume(it)
+                }
+            }
+            TileRows(c, host, u, gap)
+        }
+    }
+}
 
-            // Fila 2: volumen (barra horizontal)
-            GlassHSlider("Volumen", c.volume, Icons.AutoMirrored.Rounded.VolumeUp, u * 0.8f) {
+/** Diseño con el teléfono acostado: barras horizontales y Silencio/Vibrar/Sonar. */
+@Composable
+private fun LandscapeGrid(c: SystemControls, host: TileHost) {
+    val gap = 12.dp
+    Row(
+        Modifier
+            .widthIn(max = 860.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 28.dp)
+            .verticalScroll(rememberScrollState())
+            .pointerInput(Unit) { detectTapGestures { } },
+        horizontalArrangement = Arrangement.spacedBy(24.dp)
+    ) {
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val u = minOf((maxWidth - gap * 3) / 4, 76.dp)
+            val big = u * 2 + gap
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    ConnectivityBlock(c, host, big, u)
+                    MusicBlock(c, big, u)
+                }
+                TileRows(c, host, u, gap)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
+            GlassHSlider("Volumen", c.volume, Icons.AutoMirrored.Rounded.VolumeUp, 58.dp) {
                 c.changeVolume(it)
             }
-
-            // Fila 3: silencio / vibrar / sonar
-            RingerRow(c, u * 0.72f)
-
-            // Fila 4: brillo (barra horizontal)
-            GlassHSlider("Brillo", c.brightness, Icons.Rounded.LightMode, u * 0.8f) {
+            RingerRow(c, 46.dp)
+            GlassHSlider("Brillo", c.brightness, Icons.Rounded.LightMode, 58.dp) {
                 if (c.canWriteSettings()) c.changeBrightness(it) else c.onBrightnessDenied()
             }
+        }
+    }
+}
 
-            // Botones que eliges en la app
-            Prefs.tiles.chunked(4).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    row.forEach { SquareTile(it, c, host, u) }
+@Composable
+private fun TileRows(c: SystemControls, host: TileHost, u: Dp, gap: Dp) {
+    Prefs.tiles.chunked(4).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            row.forEach { SquareTile(it, c, host, u) }
+        }
+    }
+}
+
+@Composable
+private fun ConnectivityBlock(c: SystemControls, host: TileHost, big: Dp, u: Dp) {
+    GlassPanel(Modifier.size(big), RoundedCornerShape(u * 0.42f * Prefs.roundness)) {
+        Column(
+            Modifier.fillMaxSize().padding(u * 0.14f),
+            verticalArrangement = Arrangement.SpaceEvenly
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                RoundTile(TileType.AIRPLANE, c, host, u * 0.62f)
+                RoundTile(TileType.DATA, c, host, u * 0.62f)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                RoundTile(TileType.WIFI, c, host, u * 0.62f)
+                RoundTile(TileType.BLUETOOTH, c, host, u * 0.62f)
+            }
+        }
+    }
+}
+
+private val RINGER_OPTIONS = listOf(
+    Triple(AudioManager.RINGER_MODE_SILENT, "Silencio", Icons.Rounded.NotificationsOff),
+    Triple(AudioManager.RINGER_MODE_VIBRATE, "Vibrar", Icons.Rounded.Vibration),
+    Triple(AudioManager.RINGER_MODE_NORMAL, "Sonar", Icons.Rounded.NotificationsActive),
+)
+
+/** Silencio / Vibrar / Sonar en un solo panel (diseño vertical). */
+@Composable
+private fun RingerCompact(c: SystemControls, width: Dp, u: Dp) {
+    GlassPanel(Modifier.width(width).height(u), RoundedCornerShape(u * 0.3f * Prefs.roundness)) {
+        Row(
+            Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RINGER_OPTIONS.forEach { (mode, label, icon) ->
+                val selected = c.ringerMode == mode
+                Box(
+                    Modifier
+                        .lensHover()
+                        .size(u * 0.56f)
+                        .pressable { c.applyRinger(mode) }
+                        .clip(CircleShape)
+                        .background(if (selected) Prefs.accentColor() else Color.White.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(icon, label, tint = Color.White, modifier = Modifier.size(u * 0.3f))
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DndWide(c: SystemControls, host: TileHost, width: Dp, u: Dp) {
+    GlassPanel(
+        Modifier.width(width).height(u).lensHover().pressable { TileType.DND.perform(host) },
+        RoundedCornerShape(u * 0.3f * Prefs.roundness)
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(u * 0.6f)
+                    .clip(CircleShape)
+                    .background(if (c.dnd) Color.White else Color.White.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    TileType.DND.icon, null,
+                    tint = if (c.dnd) Color(0xFF5E5CE6) else Color.White,
+                    modifier = Modifier.size(u * 0.32f)
+                )
+            }
+            Text(
+                "No molestar", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+    }
+}
+
+/** Barra vertical estilo iOS: se rellena de blanco desde abajo. */
+@Composable
+private fun GlassVSlider(value: Float, icon: ImageVector, width: Dp, height: Dp, onChange: (Float) -> Unit) {
+    val current by rememberUpdatedState(value)
+    val change by rememberUpdatedState(onChange)
+    val lens = LocalLens.current
+    val v = value.coerceIn(0f, 1f)
+    GlassPanel(
+        Modifier
+            .width(width)
+            .height(height)
+            .suppressLens(lens)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures { pointer, dragAmount ->
+                    pointer.consume()
+                    change((current - dragAmount / size.height).coerceIn(0f, 1f))
+                }
+            },
+        RoundedCornerShape(26.dp * Prefs.roundness)
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(v)
+                .align(Alignment.BottomCenter)
+                .background(Color.White)
+        )
+        Icon(
+            icon, null,
+            tint = if (v > 0.12f) Color(0xFF8E8E93) else Color.White,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).size(26.dp)
+        )
     }
 }
 
@@ -223,20 +376,15 @@ private fun MusicBlock(c: SystemControls, big: Dp, u: Dp) {
     }
 }
 
-/** Tres botones para el modo de sonido. */
+/** Tres botones para el modo de sonido (diseño acostado). */
 @Composable
 private fun RingerRow(c: SystemControls, height: Dp) {
-    val options = listOf(
-        Triple(AudioManager.RINGER_MODE_SILENT, "Silencio", Icons.Rounded.NotificationsOff),
-        Triple(AudioManager.RINGER_MODE_VIBRATE, "Vibrar", Icons.Rounded.Vibration),
-        Triple(AudioManager.RINGER_MODE_NORMAL, "Sonar", Icons.Rounded.NotificationsActive),
-    )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        options.forEach { (mode, label, icon) ->
+        RINGER_OPTIONS.forEach { (mode, label, icon) ->
             val selected = c.ringerMode == mode
             val shape = RoundedCornerShape(height * 0.5f * Prefs.roundness)
             GlassPanel(
-                Modifier.weight(1f).height(height).pressable { c.applyRinger(mode) },
+                Modifier.weight(1f).height(height).lensHover().pressable { c.applyRinger(mode) },
                 shape,
                 tint = if (selected) Prefs.accentColor() else null
             ) {
@@ -334,6 +482,7 @@ private fun RoundTile(tile: TileType, c: SystemControls, host: TileHost, size: D
     val on = tile.isOn(c)
     Box(
         Modifier
+            .lensHover()
             .size(size)
             .pressable { tile.perform(host) }
             .clip(CircleShape)
@@ -349,7 +498,7 @@ private fun SquareTile(tile: TileType, c: SystemControls, host: TileHost, u: Dp)
     val on = tile.isOn(c)
     val color = tile.activeColor()
     GlassPanel(
-        Modifier.size(u).pressable { tile.perform(host) },
+        Modifier.lensHover().size(u).pressable { tile.perform(host) },
         RoundedCornerShape(u * 0.3f * Prefs.roundness),
         tint = if (on) color else null
     ) {
@@ -363,7 +512,7 @@ private fun SquareTile(tile: TileType, c: SystemControls, host: TileHost, u: Dp)
 
 @Composable
 private fun PlainButton(icon: ImageVector, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).pressable(onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.lensHover().size(40.dp).pressable(onClick), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(30.dp))
     }
 }
@@ -380,11 +529,13 @@ private fun GlassHSlider(
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
     val v = value.coerceIn(0f, 1f)
+    val lens = LocalLens.current
 
     GlassPanel(
         Modifier
             .fillMaxWidth()
             .height(height)
+            .suppressLens(lens)
             .pointerInput(Unit) {
                 detectTapGestures { pos -> change((pos.x / size.width).coerceIn(0f, 1f)) }
             }
